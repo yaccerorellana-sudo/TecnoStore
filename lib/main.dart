@@ -1,6 +1,13 @@
 
 import 'package:flutter/material.dart';
 
+import 'data/database_helper.dart';
+import 'data/cart_manager.dart';
+import 'models/product.dart';
+import 'screens/product_detail_screen.dart';
+import 'screens/cart_screen.dart';
+import 'screens/order_history_screen.dart';
+
 void main() {
   runApp(const TecnoStoreApp());
 }
@@ -25,24 +32,6 @@ class TecnoStoreApp extends StatelessWidget {
   }
 }
 
-class Product {
-  final String name;
-  final String category;
-  final String description;
-  final double price;
-  final IconData icon;
-  final Color color;
-
-  const Product({
-    required this.name,
-    required this.category,
-    required this.description,
-    required this.price,
-    required this.icon,
-    required this.color,
-  });
-}
-
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
@@ -60,59 +49,46 @@ class _HomePageState extends State<HomePage> {
     'Todos',
     'Celulares',
     'Laptops',
+    'Periféricos',
+    'Cámaras',
     'Accesorios',
+    'Gaming',
   ];
 
-  final List<Product> products = [
-    const Product(
-      name: 'iPhone 15',
-      category: 'Celulares',
-      description: '128 GB · 6.1 pulgadas',
-      price: 699.99,
-      icon: Icons.phone_iphone,
-      color: Color(0xFFE8EEFF),
-    ),
-    const Product(
-      name: 'Samsung Galaxy S24',
-      category: 'Celulares',
-      description: '256 GB · AMOLED',
-      price: 749.99,
-      icon: Icons.smartphone,
-      color: Color(0xFFE7F5EE),
-    ),
-    const Product(
-      name: 'Laptop ASUS',
-      category: 'Laptops',
-      description: 'Core i5 · 16 GB RAM',
-      price: 899.99,
-      icon: Icons.laptop_mac,
-      color: Color(0xFFFFF0E5),
-    ),
-    const Product(
-      name: 'MacBook Air',
-      category: 'Laptops',
-      description: 'Apple M2 · 256 GB',
-      price: 1099.99,
-      icon: Icons.laptop,
-      color: Color(0xFFF0E9FF),
-    ),
-    const Product(
-      name: 'Audífonos Bluetooth',
-      category: 'Accesorios',
-      description: 'Sonido inalámbrico',
-      price: 39.99,
-      icon: Icons.headphones,
-      color: Color(0xFFFFE9EF),
-    ),
-    const Product(
-      name: 'Smartwatch',
-      category: 'Accesorios',
-      description: 'Pantalla inteligente',
-      price: 59.99,
-      icon: Icons.watch,
-      color: Color(0xFFE6F5F8),
-    ),
-  ];
+  List<Product> products = [];
+  bool isLoading = true;
+  String? errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    loadProducts();
+  }
+
+  Future<void> loadProducts() async {
+    try {
+      final data = await DatabaseHelper.instance.getProducts();
+
+      final loadedProducts = data
+          .map((item) => Product.fromMap(item))
+          .toList();
+
+      if (!mounted) return;
+
+      setState(() {
+        products = loadedProducts;
+        isLoading = false;
+        errorMessage = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        isLoading = false;
+        errorMessage = e.toString();
+      });
+    }
+  }
 
   List<Product> get filteredProducts {
     return products.where((product) {
@@ -121,11 +97,53 @@ class _HomePageState extends State<HomePage> {
 
       final query = searchController.text.toLowerCase();
 
-      final matchesSearch = product.name.toLowerCase().contains(query) ||
+      final matchesSearch =
+          product.name.toLowerCase().contains(query) ||
           product.category.toLowerCase().contains(query);
 
       return matchesCategory && matchesSearch;
     }).toList();
+  }
+
+  Future<void> openProductDetail(Product product) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => ProductDetailScreen(
+          product: product,
+        ),
+      ),
+    );
+
+    if (!mounted) return;
+
+    await loadProducts();
+  }
+
+  Future<void> openCart() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const CartScreen(),
+      ),
+    );
+
+    if (!mounted) return;
+
+    await loadProducts();
+  }
+
+  Future<void> openOrderHistory() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const OrderHistoryScreen(),
+      ),
+    );
+
+    if (!mounted) return;
+
+    await loadProducts();
   }
 
   @override
@@ -159,8 +177,30 @@ class _HomePageState extends State<HomePage> {
         ),
         actions: [
           IconButton(
-            onPressed: () {},
-            icon: const Icon(Icons.shopping_cart_outlined),
+            onPressed: openOrderHistory,
+            tooltip: 'Historial de pedidos',
+            icon: const Icon(
+              Icons.receipt_long_outlined,
+              color: Color(0xFF175CD3),
+            ),
+          ),
+          AnimatedBuilder(
+            animation: CartManager.instance,
+            builder: (context, child) {
+              return IconButton(
+                onPressed: openCart,
+                icon: Badge(
+                  label: Text(
+                    '${CartManager.instance.itemCount}',
+                  ),
+                  isLabelVisible:
+                      CartManager.instance.itemCount > 0,
+                  child: const Icon(
+                    Icons.shopping_cart_outlined,
+                  ),
+                ),
+              );
+            },
           ),
           const SizedBox(width: 8),
         ],
@@ -183,7 +223,6 @@ class _HomePageState extends State<HomePage> {
               style: TextStyle(color: Colors.blueGrey),
             ),
             const SizedBox(height: 20),
-
             TextField(
               controller: searchController,
               onChanged: (_) => setState(() {}),
@@ -198,9 +237,7 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
             ),
-
             const SizedBox(height: 25),
-
             Container(
               padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
@@ -241,9 +278,7 @@ class _HomePageState extends State<HomePage> {
                 ],
               ),
             ),
-
             const SizedBox(height: 25),
-
             const Text(
               'Categorías',
               style: TextStyle(
@@ -252,7 +287,6 @@ class _HomePageState extends State<HomePage> {
               ),
             ),
             const SizedBox(height: 12),
-
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(
@@ -274,9 +308,7 @@ class _HomePageState extends State<HomePage> {
                 }).toList(),
               ),
             ),
-
             const SizedBox(height: 24),
-
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -296,10 +328,49 @@ class _HomePageState extends State<HomePage> {
                 ),
               ],
             ),
-
             const SizedBox(height: 14),
-
-            if (filteredProducts.isEmpty)
+            if (isLoading)
+              const Padding(
+                padding: EdgeInsets.all(35),
+                child: Center(
+                  child: CircularProgressIndicator(),
+                ),
+              )
+            else if (errorMessage != null)
+              Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  children: [
+                    const Icon(
+                      Icons.error_outline,
+                      color: Colors.red,
+                      size: 40,
+                    ),
+                    const SizedBox(height: 10),
+                    const Text(
+                      'No se pudieron cargar los productos.',
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      errorMessage!,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 11),
+                    ),
+                    const SizedBox(height: 12),
+                    ElevatedButton(
+                      onPressed: () {
+                        setState(() {
+                          isLoading = true;
+                          errorMessage = null;
+                        });
+                        loadProducts();
+                      },
+                      child: const Text('Reintentar'),
+                    ),
+                  ],
+                ),
+              )
+            else if (filteredProducts.isEmpty)
               const Padding(
                 padding: EdgeInsets.all(25),
                 child: Center(
@@ -316,12 +387,15 @@ class _HomePageState extends State<HomePage> {
                   crossAxisCount: 2,
                   crossAxisSpacing: 12,
                   mainAxisSpacing: 12,
-                  childAspectRatio: 0.77,
+                  childAspectRatio: 0.68,
                 ),
                 itemBuilder: (context, index) {
                   final product = filteredProducts[index];
 
-                  return ProductCard(product: product);
+                  return ProductCard(
+                    product: product,
+                    onTap: () => openProductDetail(product),
+                  );
                 },
               ),
           ],
@@ -355,68 +429,92 @@ class _HomePageState extends State<HomePage> {
 
 class ProductCard extends StatelessWidget {
   final Product product;
+  final VoidCallback onTap;
 
   const ProductCard({
     super.key,
     required this.product,
+    required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(11),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE9EDF3)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Container(
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: product.color,
-                borderRadius: BorderRadius.circular(12),
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(11),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: const Color(0xFFE9EDF3),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Container(
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF0F3F9),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Image.asset(
+                  product.image,
+                  width: double.infinity,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, _, _) {
+                    return const Center(
+                      child: Icon(
+                        Icons.image_not_supported_outlined,
+                        size: 45,
+                        color: Colors.blueGrey,
+                      ),
+                    );
+                  },
+                ),
               ),
-              child: Icon(
-                product.icon,
-                size: 58,
-                color: const Color(0xFF175CD3),
+            ),
+            const SizedBox(height: 9),
+            Text(
+              product.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 13,
               ),
             ),
-          ),
-          const SizedBox(height: 9),
-          Text(
-            product.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontWeight: FontWeight.bold,
-              fontSize: 13,
+            const SizedBox(height: 4),
+            Text(
+              product.description,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Colors.blueGrey,
+                fontSize: 10,
+              ),
             ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            product.description,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: Colors.blueGrey,
-              fontSize: 10,
+            const SizedBox(height: 8),
+            Text(
+              '\$${product.price.toStringAsFixed(2)}',
+              style: const TextStyle(
+                color: Color(0xFF175CD3),
+                fontSize: 17,
+                fontWeight: FontWeight.bold,
+              ),
             ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            '\$${product.price.toStringAsFixed(2)}',
-            style: const TextStyle(
-              color: Color(0xFF175CD3),
-              fontSize: 17,
-              fontWeight: FontWeight.bold,
+            Text(
+              'Stock: ${product.quantity}',
+              style: const TextStyle(
+                color: Colors.blueGrey,
+                fontSize: 10,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
